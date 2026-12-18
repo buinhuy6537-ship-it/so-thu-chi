@@ -34,10 +34,17 @@
         <button onclick="changeMonth(1)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm shadow-sm transition">▶</button>
       </div>
 
-      <!-- Nút Xuất Excel -->
-      <div class="flex items-center gap-2">
-        <button onclick="exportCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-semibold text-xs sm:text-sm transition flex items-center gap-1.5">
-          <span>📥 Xuất Excel</span>
+      <!-- Các nút Sao lưu, Khôi phục & Xuất Excel -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="backupJSON()" title="Tải file dự phòng JSON" class="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 font-semibold text-xs sm:text-sm transition flex items-center gap-1">
+          <span>💾 Sao lưu</span>
+        </button>
+        <label for="restoreInput" title="Khôi phục từ file JSON" class="px-3 py-2 rounded-xl bg-violet-50 text-violet-700 hover:bg-violet-100 border border-violet-200 font-semibold text-xs sm:text-sm transition flex items-center gap-1 cursor-pointer">
+          <span>🔄 Khôi phục</span>
+        </label>
+        <input type="file" id="restoreInput" accept=".json,application/json" onchange="restoreJSON(event)" class="hidden" />
+        <button onclick="exportCSV()" class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-semibold text-xs sm:text-sm transition flex items-center gap-1">
+          <span>📥 Excel</span>
         </button>
       </div>
     </div>
@@ -52,6 +59,12 @@
   </header>
 
   <main class="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+
+    <!-- Nhắc nhở sao lưu định kỳ -->
+    <div id="backupBanner" class="hidden bg-blue-50 border border-blue-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-800">
+      <span>💡 <strong>Gợi ý:</strong> Dữ liệu đang lưu trên máy này. Hãy bấm <strong>Sao lưu</strong> cuối tuần hoặc cuối tháng và gửi file vào <em>Cloud của tôi</em> trên Zalo để không bao giờ bị mất.</span>
+      <button onclick="dismissBanner()" class="text-blue-600 hover:text-blue-900 font-semibold underline">Đã hiểu</button>
+    </div>
 
     <!-- 5 Thẻ tổng hợp nhanh (Bao gồm Tiền tháng cũ chuyển sang) -->
     <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
@@ -298,30 +311,41 @@
 
   <script>
     const STORAGE_KEY = 'fintrack_vn_clean_v2';
-// Tự động gộp dữ liệu cũ nếu còn nằm trong máy
-function tryRecoverOldData() {
-  let current = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-  if (current.length > 0) return;
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k === STORAGE_KEY || k === 'fintrack_vn_goals_v2') continue;
-    try {
-      const val = JSON.parse(localStorage.getItem(k));
-      if (Array.isArray(val) && val.length > 0 && val[0].amount !== undefined) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(val));
-        alert('Đã tìm thấy và khôi phục ' + val.length + ' giao dịch cũ từ máy của bạn!');
-        break;
-      }
-    } catch (e) {}
-  }
-}
-tryRecoverOldData();
     const GOAL_KEY = 'fintrack_vn_goals_v2';
+    const BANNER_KEY = 'fintrack_vn_banner_dismissed';
 
-    // Khởi tạo dữ liệu trống 100%, không chèn dữ liệu mẫu
+    // Tự động quét và khôi phục dữ liệu cũ nếu còn nằm trên máy
+    function tryRecoverOldData() {
+      let current = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (current.length > 0) return;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k === STORAGE_KEY || k === GOAL_KEY || k === BANNER_KEY) continue;
+        try {
+          const val = JSON.parse(localStorage.getItem(k));
+          if (Array.isArray(val) && val.length > 0 && val[0].amount !== undefined) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(val));
+            alert('Đã tìm thấy và khôi phục ' + val.length + ' giao dịch cũ từ máy của bạn!');
+            break;
+          }
+        } catch (e) {}
+      }
+    }
+    tryRecoverOldData();
+
     let transactions = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     let goals = JSON.parse(localStorage.getItem(GOAL_KEY) || '{}');
     let chartInstance = null;
+
+    // Hiện gợi ý sao lưu nếu người dùng chưa tắt
+    if (!localStorage.getItem(BANNER_KEY)) {
+      document.getElementById('backupBanner').classList.remove('hidden');
+    }
+
+    function dismissBanner() {
+      document.getElementById('backupBanner').classList.add('hidden');
+      localStorage.setItem(BANNER_KEY, '1');
+    }
 
     // Thiết lập tháng hiện tại mặc định
     const now = new Date();
@@ -374,7 +398,7 @@ tryRecoverOldData();
       if (!date || amount <= 0) return;
 
       transactions.push({
-        id: Date.now().toString(),
+        id: Date.now().toString() + Math.floor(Math.random() * 1000),
         type,
         date,
         category,
@@ -401,6 +425,90 @@ tryRecoverOldData();
       goals[monthPicker.value] = val;
       localStorage.setItem(GOAL_KEY, JSON.stringify(goals));
       renderAll();
+    }
+
+    // SAO LƯU DỮ LIỆU RA FILE JSON
+    function backupJSON() {
+      if (transactions.length === 0 && Object.keys(goals).length === 0) {
+        alert('Chưa có dữ liệu nào để sao lưu!');
+        return;
+      }
+      const backupData = {
+        app: 'FinTrack VN',
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        transactions: transactions,
+        goals: goals
+      };
+      const jsonStr = JSON.stringify(backupData, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SaoLuu_FinTrack_${today}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // KHÔI PHỤC DỮ LIỆU TỪ FILE JSON (Tự động gộp, chống trùng lặp)
+    function restoreJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const importedTx = Array.isArray(parsed) ? parsed : (parsed.transactions || []);
+          const importedGoals = (!Array.isArray(parsed) && parsed.goals) ? parsed.goals : {};
+
+          if (!Array.isArray(importedTx)) {
+            alert('File sao lưu không đúng định dạng FinTrack VN!');
+            return;
+          }
+
+          if (importedTx.length === 0 && Object.keys(importedGoals).length === 0) {
+            alert('File sao lưu này đang trống, không có giao dịch nào.');
+            return;
+          }
+
+          const existingIds = new Set(transactions.map(t => String(t.id)));
+          let addedCount = 0;
+
+          importedTx.forEach(item => {
+            if (!item || !item.date || !item.type || item.amount === undefined) return;
+            const idStr = String(item.id || (item.date + '_' + item.type + '_' + item.amount + '_' + (item.note || '')));
+            if (!existingIds.has(idStr)) {
+              transactions.push({
+                id: idStr,
+                type: item.type,
+                date: item.date,
+                category: item.category || 'Khác',
+                amount: Number(item.amount),
+                note: item.note || ''
+              });
+              existingIds.add(idStr);
+              addedCount++;
+            }
+          });
+
+          goals = { ...goals, ...importedGoals };
+
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+          localStorage.setItem(GOAL_KEY, JSON.stringify(goals));
+          renderAll();
+
+          alert(`Khôi phục thành công!\n- Đã thêm mới: ${addedCount} giao dịch\n- Tổng số giao dịch hiện tại: ${transactions.length}`);
+        } catch (err) {
+          alert('Không đọc được file sao lưu. Hãy chắc chắn bạn chọn đúng file .json đã tải từ FinTrack VN.');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
     }
 
     function renderAll() {
@@ -430,7 +538,7 @@ tryRecoverOldData();
       document.getElementById('stat-saving').textContent = formatVND(monthSaving);
       document.getElementById('stat-balance').textContent = formatVND(currentBalance);
 
-      // Cập nhật bảng Tổng quan (hiển thị cả dòng Tiền tháng cũ chuyển sang ở đầu nếu != 0)
+      // Cập nhật bảng Tổng quan
       const overviewBody = document.getElementById('overviewTableBody');
       let overviewHTML = '';
       if (carryOver !== 0) {
@@ -588,6 +696,7 @@ tryRecoverOldData();
       a.href = url;
       a.download = `SoThuChi_FinTrack_${monthPicker.value}.csv`;
       a.click();
+      URL.revokeObjectURL(url);
     }
 
     syncDefaultDates();
