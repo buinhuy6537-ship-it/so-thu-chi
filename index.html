@@ -298,6 +298,24 @@
 
   <script>
     const STORAGE_KEY = 'fintrack_vn_clean_v2';
+// Tự động gộp dữ liệu cũ nếu còn nằm trong máy
+function tryRecoverOldData() {
+  let current = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  if (current.length > 0) return;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k === STORAGE_KEY || k === 'fintrack_vn_goals_v2') continue;
+    try {
+      const val = JSON.parse(localStorage.getItem(k));
+      if (Array.isArray(val) && val.length > 0 && val[0].amount !== undefined) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(val));
+        alert('Đã tìm thấy và khôi phục ' + val.length + ' giao dịch cũ từ máy của bạn!');
+        break;
+      }
+    } catch (e) {}
+  }
+}
+tryRecoverOldData();
     const GOAL_KEY = 'fintrack_vn_goals_v2';
 
     // Khởi tạo dữ liệu trống 100%, không chèn dữ liệu mẫu
